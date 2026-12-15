@@ -1,5 +1,9 @@
 import json
+import sys
+from dataclasses import replace
 from pathlib import Path
+
+import pytest
 
 from conftest import make_shot
 
@@ -68,6 +72,16 @@ def test_a_reply_can_say_its_actions_finish_the_task():
     finished = parse_reply('{"say": "Opened it.", "calls": [{"name": "click", "arguments_json": "{}"}], "done": true}')
     assert finished.done is True
     assert parse_reply('{"say": "Looking.", "calls": []}').done is False  # older replies without the field
+
+
+def test_a_cli_that_fails_quietly_is_an_error_not_a_finished_task(executor):
+    # What OpenCode does when its sign-in has expired: exit code 0, nothing on stdout, the reason on stderr.
+    script = r"import sys; sys.stderr.write('\x1b[0m> build\n\n\x1b[91mError: \x1b[0mToken refresh failed: 401\n')"
+    backend = replace(BACKENDS["opencode"], argv=lambda *_: [sys.executable, "-c", script])
+    agent = Agent(CliClient(backend), None, ToolBox(executor, capture=make_shot, sleep=lambda s: None))
+
+    with pytest.raises(RuntimeError, match=r"gave no answer: > build \| Error: Token refresh failed: 401$"):
+        agent.run("open my email")
 
 
 def test_subscription_provider_needs_no_key_or_model():

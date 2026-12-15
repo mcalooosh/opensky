@@ -56,6 +56,7 @@ Reply with ONLY one JSON object, no prose and no code fence:
 - Do not run shell commands or read files. Only the listed actions touch the computer."""
 
 Runner = Callable[[list[str], str, Path], str]
+ANSI = re.compile(r"\x1b\[[0-9;]*m")  # colours, which some CLIs print even with NO_COLOR
 
 
 @dataclass(frozen=True)
@@ -231,9 +232,16 @@ def run_cli(argv: list[str], stdin: str, cwd: Path, timeout: float = 120) -> str
         # Some CLIs retry forever on a refused request (OpenCode's free tier does).
         raise RuntimeError(f"{Path(argv[0]).stem} gave no answer in {timeout:.0f} s") from None
     if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout).strip().splitlines()[-3:]
-        raise RuntimeError(f"{argv[0]} failed ({proc.returncode}): {' | '.join(tail)}")
+        raise RuntimeError(f"{argv[0]} failed ({proc.returncode}): {_last_lines(proc.stderr or proc.stdout)}")
+    if not proc.stdout.strip():
+        # OpenCode exits with 0 when its sign-in has expired; an empty reply would pass for a finished task.
+        raise RuntimeError(f"{Path(argv[0]).stem} gave no answer: {_last_lines(proc.stderr) or 'it printed nothing'}")
     return proc.stdout
+
+
+def _last_lines(text: str, count: int = 3) -> str:
+    lines = [line.strip() for line in ANSI.sub("", text).splitlines()]
+    return " | ".join([line for line in lines if line][-count:])
 
 
 @dataclass
