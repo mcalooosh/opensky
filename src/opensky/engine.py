@@ -547,12 +547,10 @@ def serve() -> int:
         previous = engine.agent
 
         def confirm(description: str) -> bool:
-            monitor.disarm()
-            handle = ctx.foreground_handle()
-            ok = engine.ask(description)
-            if ok:
-                ctx.focus_handle(handle)
-                monitor.arm()
+            with monitor.paused():
+                handle = ctx.foreground_handle()
+                ok = engine.ask(description)
+                ctx.focus_handle(handle)  # after a Deny too: the agent's next keys must not land in the bar
             return ok
 
         agent = Agent(make_client(engine.cfg), model, toolbox, max_steps=engine.cfg.max_steps,

@@ -277,17 +277,14 @@ class OpenSkyApp:
 
     def _confirm(self, description: str) -> bool:
         # Runs on the agent thread; blocks until the user answers.
-        self.monitor.disarm()
-        handle = ctx.foreground_handle()
-        self._confirm_event.clear()
-        self._confirm_ok = False
-        self.bridge.confirm_request.emit(description)
-        self._confirm_event.wait(CONFIRM_TIMEOUT)
-        ok = self._confirm_ok and not (self.agent and self.agent.stop_event.is_set())
-        if ok:
-            ctx.focus_handle(handle)
-            self.monitor.arm()
-        return ok
+        with self.monitor.paused():
+            handle = ctx.foreground_handle()
+            self._confirm_event.clear()
+            self._confirm_ok = False
+            self.bridge.confirm_request.emit(description)
+            self._confirm_event.wait(CONFIRM_TIMEOUT)
+            ctx.focus_handle(handle)  # after a Deny too: the agent's next keys must not land in the bar
+        return self._confirm_ok and not (self.agent and self.agent.stop_event.is_set())
 
     def _on_confirm_answer(self, ok: bool) -> None:
         self._confirm_ok = ok

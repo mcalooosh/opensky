@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import math
 import time
-from typing import Callable
+from contextlib import contextmanager
+from typing import Callable, Iterator
 
 ESC_WINDOW = 1.0  # seconds between the two Esc presses
 MOUSE_SLACK = 40  # pixels the cursor may drift before it counts as the user's
@@ -73,6 +74,15 @@ class InputMonitor:
 
     def disarm(self) -> None:
         self.armed = False
+
+    @contextmanager
+    def paused(self) -> Iterator[None]:
+        """Look away while the user answers a review, then watch again: the task goes on after a Deny too."""
+        self.disarm()
+        try:
+            yield
+        finally:
+            self.arm()
 
     def _is_user(self, injected: bool) -> bool:
         """Input from a person while a task runs; OpenSky's own clicks and keys are injected."""

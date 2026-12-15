@@ -64,3 +64,14 @@ def test_nothing_happens_when_no_task_runs():
     monitor._on_move(500, 500, False)
     monitor._on_press(LETTER, False)
     assert events == []
+
+
+def test_a_review_is_not_a_takeover_and_esc_twice_stops_the_task_after_it():
+    monitor, events = watching()
+    with monitor.paused():  # the user moves to Deny and clicks it
+        monitor._on_move(500, 500, False)
+        monitor._on_click(500, 500, None, True, False)
+    assert events == []
+    monitor._on_press(ESC, False)
+    monitor._on_press(ESC, False)
+    assert [kind for kind, _ in events] == ["stop"]
