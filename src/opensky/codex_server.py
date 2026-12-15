@@ -152,10 +152,10 @@ class CodexClient:
             self.rpc = self.connect()
         return self.rpc
 
-    def create(self, model: str | None, messages: list[dict], tools: list[dict], **_) -> SimpleNamespace:
+    def create(self, model: str | None, messages: list[dict], tools: list[dict] | None = None, **_) -> SimpleNamespace:
         with self.lock:
             try:
-                return self._create(model or None, messages, tools)
+                return self._create(model or None, messages, tools or [])
             except RuntimeError:
                 self.close()  # start clean on the next step
                 raise

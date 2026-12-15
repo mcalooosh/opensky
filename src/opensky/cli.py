@@ -12,6 +12,7 @@ import argparse
 import sys
 
 from opensky import __version__
+from opensky.bridges import BACKENDS
 from opensky.config import PRESETS, config_file, load_config, save_config
 
 
@@ -77,6 +78,11 @@ def _cmd_init(args) -> int:
         return 1
     env = PRESETS.get(cfg.provider, (None, None, None))[2]
     print(f"Wrote {path}")
+    if cfg.provider in BACKENDS:
+        backend = BACKENDS[cfg.provider]
+        print(f"Provider: {cfg.provider}  Model: {model or 'its own default'}")
+        print(f"No API key needed. Install {backend.exe} and sign in once: {backend.sign_in}")
+        return 0
     print(f"Provider: {cfg.provider}  Model: {model}  Endpoint: {base}")
     if env:
         print(f"Set your API key in the {env} environment variable (or OPENSKY_API_KEY).")
@@ -102,7 +108,11 @@ def _cmd_doctor(args) -> int:
         print(f"FAIL  config: {e}")
         return 1
     print(f"OpenSky {__version__}  |  config: {config_file()}")
-    print(f"Provider {cfg.provider} | model {model} | {base}")
+    backend = BACKENDS.get(cfg.provider)
+    if backend:
+        print(f"Provider {cfg.provider} | model {model or 'its own default'} | {backend.label}")
+    else:
+        print(f"Provider {cfg.provider} | model {model} | {base}")
 
     def screen():
         from opensky.screen import capture, enable_dpi_awareness
@@ -126,6 +136,12 @@ def _cmd_doctor(args) -> int:
             raise RuntimeError("no API key found; see `opensky init`")
         return "found"
 
+    def plan_cli():
+        path = backend.path()
+        if path is None:
+            raise RuntimeError(f"{backend.exe} is not installed; install it, then sign in: {backend.sign_in}")
+        return path
+
     def voice_check():
         from opensky import voice
 
@@ -134,7 +150,10 @@ def _cmd_doctor(args) -> int:
     check("screen capture", screen)
     check("mouse and keyboard", gui)
     check("Qt", qt)
-    check("API key", api_key)
+    if backend:
+        check(f"{backend.exe} command", plan_cli)
+    else:
+        check("API key", api_key)
     check("voice input", voice_check)
 
     if args.ping:
@@ -142,10 +161,17 @@ def _cmd_doctor(args) -> int:
         def ping():
             from opensky.llm import make_client
 
-            r = make_client(cfg).chat.completions.create(
-                model=model, messages=[{"role": "user", "content": "Reply with: pong"}], max_tokens=5
-            )
-            return (r.choices[0].message.content or "").strip()
+            client = make_client(cfg)
+            try:
+                r = client.chat.completions.create(
+                    model=model, messages=[{"role": "user", "content": "Reply with: pong"}], max_tokens=5
+                )
+            finally:
+                getattr(client, "close", lambda: None)()  # the ChatGPT plan starts a server
+            text = (r.choices[0].message.content or "").strip()
+            if backend and not text:  # OpenCode exits with 0 and prints nothing when its sign-in has expired
+                raise RuntimeError(f"{backend.exe} sent an empty reply; run `{backend.exe}` in a terminal to see why")
+            return text
 
         check("model responds", ping)
     return 0 if ok else 1
@@ -171,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--no-look", action="store_true", help="don't attach a screenshot to the first message")
 
     p_init = sub.add_parser("init", help="write a config file")
-    p_init.add_argument("--provider", choices=sorted(PRESETS))
+    p_init.add_argument("--provider", choices=sorted([*PRESETS, *BACKENDS]))
     p_init.add_argument("--model")
 
     p_doc = sub.add_parser("doctor", help="check your setup")

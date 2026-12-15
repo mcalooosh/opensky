@@ -247,10 +247,10 @@ class CliClient:
     def __post_init__(self) -> None:
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
 
-    def create(self, model: str | None, messages: list[dict], tools: list[dict], **_) -> SimpleNamespace:
+    def create(self, model: str | None, messages: list[dict], tools: list[dict] | None = None, **_) -> SimpleNamespace:
         with tempfile.TemporaryDirectory(prefix="opensky-") as tmp:
             work = Path(tmp)
-            prompt = render_prompt(messages, tools)
+            prompt = render_prompt(messages, tools or [])
             (work / "prompt.txt").write_text(prompt, encoding="utf-8")
             image = None
             png = newest_image(messages)
